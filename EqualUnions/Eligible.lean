@@ -51,7 +51,7 @@ theorem unknown_cost {B : Replay.Target X} (ok : ¬heavy H rows M t V B) :
     exact Bool.and_comm _ _
   rw [← eq, ← total_const (U.filter p), total_filter]
   apply Nat.le_trans _ (Nat.le_of_not_gt ok)
-  apply total_le
+  apply total_mono
   intro r _
   split
   · rename_i yes
@@ -136,7 +136,7 @@ theorem light_bill (Y : List X) (yn : Y.Nodup) (run : Replay.Run H C s (carrier 
   have totalBound : depthSum rows (Replay.encode H (light H M t V) B tr).counts ≤
       total rows (fun r => (if missed H B r then weight H M t V r else 0)
         + excess H M t V r Y) :=
-    total_le (fun r _ => charge_count H M t V Y yn run r)
+    total_mono (fun r _ => charge_count H M t V Y yn run r)
   rw [total_add, ← total_filter] at totalBound
   have few : extra H rows M t V Y ≤ 8*rows.length :=
     Nat.le_of_not_gt (of_decide_eq_false small)

@@ -1,4 +1,4 @@
-import Std
+import EqualUnions.Sums
 
 /-!
 Population restriction, using integer weights and no real analysis.
@@ -7,64 +7,7 @@ A violation of the one-step estimate gives a strictly shorter list
 with at least the old potential. No maximizing oracle is assumed.
 -/
 namespace EqualUnions.Population
-variable {X Y R : Type}
-
-def total (xs : List X) (f : X → Nat) := (xs.map f).sum
-
-@[simp] theorem nil_total (f : X → Nat) : total [] f = 0 := rfl
-@[simp] theorem cons_total (x : X) (xs : List X) (f : X → Nat) :
-    total (x::xs) f = f x + total xs f := rfl
-@[simp] theorem total_zero (xs : List X) : total xs (fun _ => 0) = 0 := by
-  induction xs <;> simp_all
-@[simp] theorem total_const (xs : List X) (c : Nat) :
-    total xs (fun _ => c) = xs.length * c := by
-  induction xs with
-  | nil => simp
-  | cons x xs ih => rw [cons_total, ih, List.length_cons, Nat.succ_mul, Nat.add_comm]
-
-theorem total_add (xs : List X) (f g : X → Nat) :
-    total xs (fun x => f x + g x) = total xs f + total xs g := by
-  induction xs with
-  | nil => simp
-  | cons x xs ih => rw [cons_total, ih, cons_total, cons_total]; omega
-
-theorem total_mul (xs : List X) (k : Nat) (f : X → Nat) :
-    total xs (fun x => k * f x) = k * total xs f := by
-  induction xs with
-  | nil => simp
-  | cons x xs ih => rw [cons_total, ih, cons_total, Nat.mul_add]
-
-theorem total_le {xs : List X} {f g : X → Nat} (le : ∀ x ∈ xs, f x ≤ g x) :
-    total xs f ≤ total xs g := by
-  induction xs with
-  | nil => simp
-  | cons x xs ih =>
-    rw [cons_total, cons_total]
-    exact Nat.add_le_add (le x (by simp)) (ih fun y m => le y (by simp [m]))
-
-theorem total_eq {xs : List X} {f g : X → Nat} (eq : ∀ x ∈ xs, f x = g x) :
-    total xs f = total xs g :=
-  Nat.le_antisymm (total_le fun x m => Nat.le_of_eq (eq x m))
-    (total_le fun x m => Nat.le_of_eq (eq x m).symm)
-
-theorem total_exchange (xs : List X) (ys : List Y) (f : X → Y → Nat) :
-    total xs (fun x => total ys (f x)) =
-      total ys (fun y => total xs (fun x => f x y)) := by
-  induction xs with
-  | nil => simp
-  | cons x xs ih =>
-    simp only [cons_total]
-    rw [total_add, ih]
-
-theorem total_filter (xs : List X) (p : X → Bool) (f : X → Nat) :
-    total (xs.filter p) f = total xs (fun x => if p x then f x else 0) := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih => cases h : p x <;> simp [h, ih]
-
-theorem indicator (xs : List X) (p : X → Bool) :
-    total xs (fun x => if p x then 1 else 0) = (xs.filter p).length := by
-  rw [← total_filter xs p (fun _ => 1), total_const, Nat.mul_one]
+variable {X R : Type}
 
 def cost (M t N h : Nat) := min M (Nat.log2 (1 + t*h/N))
 
@@ -122,12 +65,12 @@ def affordable (rs : List R) (x : X) : Bool :=
 theorem sum_cap (V : List X) : weightSum H rows M t V ≤ rows.length*M := by
   unfold weightSum
   rw [← total_const rows M]
-  exact total_le fun r _ => Nat.min_le_left _ _
+  exact total_mono fun r _ => Nat.min_le_left _ _
 
 theorem hits_identity (rs : List R) (W : List X) :
     total rs (fun r => (W.filter (H r)).length) = total W (newHits H rs) := by
-  have eq := total_exchange rs W (fun r x => if H r x then 1 else 0)
-  simp only [indicator] at eq
+  have eq := total_swap rs W (fun r x => if H r x then 1 else 0)
+  simp only [total_test] at eq
   exact eq
 
 theorem sparse_cost (rs : List R) (W : List X) (pos : 0 < W.length)
@@ -138,13 +81,13 @@ theorem sparse_cost (rs : List R) (W : List X) (pos : 0 < W.length)
     W.length * total rs (weight H M t W) =
         total rs (fun r => W.length * weight H M t W r) := (total_mul _ _ _).symm
     _ ≤ total rs (fun r => t * (W.filter (H r)).length) := by
-      apply total_le
+      apply total_mono
       intro r _
       rw [Nat.mul_comm]
       exact cost_linear _ _ _ _
     _ = total W (fun x => t * newHits H rs x) := by
         rw [total_mul, hits_identity, total_mul]
-    _ ≤ total W (fun _ => 8*rows.length) := total_le few
+    _ ≤ total W (fun _ => 8*rows.length) := total_mono few
     _ = _ := total_const _ _
 
 theorem split_total (p : R → Bool) (f : R → Nat) :
@@ -171,7 +114,7 @@ theorem improve (V : List X) (p : R → Bool) (npos : 0 < V.length)
   have more : total rest (weight H M t W) ≤ total rest (weight H M t V)+8*rows.length := by
     have cap : total rest (weight H M t W) ≤
         total rest (fun r => weight H M t V r + 8) := by
-      apply total_le
+      apply total_mono
       intro r _
       exact cost_shrink pos size ((sm.filter (H r)).length_le) sm.length_le
     rw [total_add, total_const] at cap
@@ -339,7 +282,7 @@ theorem mono (V : List X) (A : X → Prop) (x : X) :
   rw [after_filter, total_filter]
   intro high
   apply Nat.lt_of_lt_of_le high
-  exact total_le (fun _ _ => by split <;> omega)
+  exact total_mono (fun _ _ => by split <;> omega)
 
 theorem paid (A : X → Prop) (x : X) :
     budget H rows t (add A x) + (if cheap H rows t A x then 0 else 1) ≤

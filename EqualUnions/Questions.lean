@@ -1,4 +1,4 @@
-import Std
+import EqualUnions.Sums
 
 /-!
 # Counting the paths in the learning argument
@@ -64,10 +64,6 @@ def Posterior (h : Nat) : Tree α → List α → Prop
       Posterior h yes (xs.filter bit) ∧
       Posterior h no (xs.filter fun x => !(bit x))
 
-def total (f : α → Nat) : List α → Nat
-  | [] => 0
-  | x :: xs => f x + total f xs
-
 theorem split_size (xs : List α) (bit : α → Bool) :
     (xs.filter bit).length + (xs.filter fun x => !(bit x)).length = xs.length := by
   induction xs with
@@ -79,16 +75,16 @@ theorem split_size (xs : List α) (bit : α → Bool) :
 query and the costs of its two subtrees on their respective inputs. -/
 theorem split_total (weight : Kind → Bool → Nat) (k : Kind)
     (bit : α → Bool) (yes no : Tree α) (xs : List α) :
-    total (tally weight (.node k bit yes no)) xs =
+    total xs (tally weight (.node k bit yes no)) =
       ((xs.filter bit).length * weight k true +
         (xs.filter fun x => !(bit x)).length * weight k false) +
-      total (tally weight yes) (xs.filter bit) +
-      total (tally weight no) (xs.filter fun x => !(bit x)) := by
+      total (xs.filter bit) (tally weight yes) +
+      total (xs.filter fun x => !(bit x)) (tally weight no) := by
   induction xs with
   | nil => simp [total]
   | cons x xs ih =>
     cases e : bit x <;>
-      simp [total, tally, List.filter, e, Nat.succ_mul] at ih ⊢ <;> omega
+      simp [tally, List.filter, e, Nat.succ_mul] at ih ⊢ <;> omega
 
 theorem local_charge (k : Kind) (h y n : Nat)
     (heavy : k = .high → y + n ≤ h * y) :
@@ -101,18 +97,12 @@ theorem local_charge (k : Kind) (h y n : Nat)
 number of positive replies and the total number of discard queries. -/
 theorem path_charges (h : Nat) (t : Tree α) (xs : List α)
     (law : Posterior h t xs) :
-    total (tally charge t) xs ≤
-      h * total (tally positive t) xs + total (tally discarded t) xs := by
+    total xs (tally charge t) ≤
+      h * total xs (tally positive t) + total xs (tally discarded t) := by
   induction t generalizing xs with
   | stop =>
-    have hz : ∀ (f : Kind → Bool → Nat), total (tally f (.stop : Tree α)) xs = 0 := by
-      intro f
-      clear law
-      induction xs with
-      | nil => rfl
-      | cons x xs ih => rw [total, ih, tally]
-    rw [hz, hz, hz]
-    simp
+    have zero (f : Kind → Bool → Nat) : tally f (.stop : Tree α) = fun _ => 0 := rfl
+    simp [zero]
   | node k bit yes no ihY ihN =>
     obtain ⟨heavy, lawY, lawN⟩ := law
     have left := ihY _ lawY
@@ -123,15 +113,10 @@ theorem path_charges (h : Nat) (t : Tree α) (xs : List α)
     simp only [Nat.mul_add] at first ⊢
     omega
 
-theorem total_le (f : α → Nat) (xs : List α) (cap : Nat)
-    (pointwise : ∀ x ∈ xs, f x ≤ cap) : total f xs ≤ cap * xs.length := by
-  induction xs with
-  | nil => simp [total]
-  | cons x xs ih =>
-    have head := pointwise x (by simp)
-    have tail := ih (fun y hy => pointwise y (by simp [hy]))
-    rw [total, List.length_cons, Nat.mul_succ]
-    omega
+private theorem total_bound {f : α → Nat} {xs : List α} {cap : Nat}
+    (pointwise : ∀ x ∈ xs, f x ≤ cap) : total xs f ≤ cap * xs.length := by
+  rw [Nat.mul_comm, ← total_const]
+  exact total_mono pointwise
 
 /-- The expected cost bound, with the population size kept as a factor
 to avoid division and to include the empty population. -/
@@ -139,37 +124,33 @@ theorem mean_bound (h a w : Nat) (t : Tree α) (xs : List α)
     (law : Posterior h t xs)
     (hits : ∀ x ∈ xs, tally positive t x ≤ a)
     (drops : ∀ x ∈ xs, tally discarded t x ≤ (h - 1) * w) :
-    total (tally charge t) xs ≤ (h * a + (h - 1) * w) * xs.length := by
+    total xs (tally charge t) ≤ (h * a + (h - 1) * w) * xs.length := by
   calc
-    total (tally charge t) xs
-        ≤ h * total (tally positive t) xs + total (tally discarded t) xs :=
+    total xs (tally charge t)
+        ≤ h * total xs (tally positive t) + total xs (tally discarded t) :=
           path_charges h t xs law
     _ ≤ h * (a * xs.length) + (h - 1) * w * xs.length :=
-          Nat.add_le_add (Nat.mul_le_mul_left h (total_le _ _ _ hits))
-            (total_le _ _ _ drops)
+          Nat.add_le_add (Nat.mul_le_mul_left h (total_bound hits))
+            (total_bound drops)
     _ = (h * a + (h - 1) * w) * xs.length := by
           rw [Nat.add_mul, Nat.mul_assoc h]
 
 /-- A strict overrun of an integer threshold costs at least one extra. -/
 theorem overrun_cost (f : α → Nat) (xs : List α) (limit : Nat) :
-    (limit + 1) * (xs.filter fun x => !(decide (f x ≤ limit))).length ≤ total f xs := by
-  induction xs with
-  | nil => simp [total]
-  | cons x xs ih =>
-    by_cases e : f x ≤ limit
-    · simp [total, List.filter, e]
-      omega
-    · simp [total, List.filter, e, Nat.mul_succ]
-      omega
+    (limit + 1) * (xs.filter fun x => !(decide (f x ≤ limit))).length ≤ total xs f := by
+  rw [Nat.mul_comm, ← total_const, total_filter]
+  apply total_mono
+  intro x _
+  by_cases h : f x ≤ limit <;> simp [h] <;> omega
 
 /-- A natural-number Markov bound. This also works when the mean is zero. -/
 theorem half_below_twice_mean (f : α → Nat) (xs : List α) (M : Nat)
-    (estimate : total f xs ≤ M * xs.length) :
+    (estimate : total xs f ≤ M * xs.length) :
     xs.length ≤ 2 * (xs.filter fun x => decide (f x ≤ 2 * M)).length := by
   let ok := fun x => decide (f x ≤ 2 * M)
   let late := (xs.filter fun x => !(ok x)).length
   have split : (xs.filter ok).length + late = xs.length := split_size xs ok
-  have bound : (2 * M + 1) * late ≤ total f xs := overrun_cost f xs (2 * M)
+  have bound : (2 * M + 1) * late ≤ total xs f := overrun_cost f xs (2 * M)
   rw [Nat.succ_mul] at bound
   change xs.length ≤ 2 * (xs.filter ok).length
   by_cases many : xs.length ≤ 2 * late

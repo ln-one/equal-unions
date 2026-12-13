@@ -242,8 +242,8 @@ private theorem owner_unique (ids : List ι) (draw reserve : ι → List α)
 /-- Deterministic extraction of m disjoint covers of size at most 2t.
 The initial draw need not itself be a cover. Bounding the aggregate loss
 after cleaning is sufficient. Individual reserves have no size limit. -/
-theorem repair (hit : ρ → α → Prop) (rows : List ρ) (pool : List α)
-    (ids : List ι) (draw reserve : ι → List α) (m t : Nat)
+theorem repair {hit : ρ → α → Prop} {rows : List ρ} {pool : List α}
+    {ids : List ι} {draw reserve : ι → List α} {m t : Nat}
     (distinct : ids.Nodup) (count : ids.length = 2 * m)
     (draws : ∀ i ∈ ids, (draw i).Nodup ∧ Inside pool (draw i) ∧ (draw i).length ≤ t)
     (reserves : ∀ i ∈ ids, Inside pool (reserve i) ∧ Covers hit rows (reserve i))

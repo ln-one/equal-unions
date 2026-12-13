@@ -230,10 +230,9 @@ theorem many_sets {colors : List Y} {labels : List X} {r w : Nat}
         (left f).length = total sets (fun S => failed colors r S f) :=
       (total_indicator sets (fun S => (used colors f S).length ≤ r)).symm
     have bound : total fs (fun f => 2^w * (left f).length) ≤ fs.length * sets.length := by
-      rw [total_mul, Nat.mul_comm fs.length, ← total_const]
+      rw [total_mul, Nat.mul_comm fs.length]
       simp only [countLeft]
-      rw [total_swap fs sets (fun f S => failed colors r S f), ← total_mul]
-      apply total_mono
+      apply total_le_columns (fun f S => failed colors r S f)
       intro S hs
       obtain ⟨sub, len⟩ := Tail.mem_choose.mp (valid hs)
       exact single_set initial unique complete number pos sub.subset (domain.sublist sub) len limit

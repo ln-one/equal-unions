@@ -20,8 +20,6 @@ variable {α : Type u} {ρ : Type v}
 
 variable {X : Type u} {Y : Type v}
 
-attribute [local simp] mass_nil mass_cons
-
 private def pairs (xs : List X) (ys : List Y) : List (X × Y) :=
   xs.flatMap fun x => ys.map fun y => (x, y)
 
@@ -40,37 +38,25 @@ private theorem mem_pairs {xs : List X} {ys : List Y} {o : X × Y}
   subst o
   exact ⟨hx, hy⟩
 
-private theorem mass_map (xs : List X) (g : X → Y) (f : Y → Nat) :
-    mass (xs.map g) f = mass xs (fun x => f (g x)) := by
-  induction xs with
-  | nil => simp
-  | cons x xs ih => simp [ih]
-
-theorem mass_append (xs ys : List X) (f : X → Nat) :
-    mass (xs ++ ys) f = mass xs f + mass ys f := by
-  induction xs with
-  | nil => simp
-  | cons x xs ih => simp [ih, Nat.add_assoc]
-
-private theorem mass_pairs (xs : List X) (ys : List Y) (f : X × Y → Nat) :
-    mass (pairs xs ys) f = mass xs (fun x => mass ys (fun y => f (x, y))) := by
+private theorem total_pairs (xs : List X) (ys : List Y) (f : X × Y → Nat) :
+    total (pairs xs ys) f = total xs (fun x => total ys (fun y => f (x, y))) := by
   induction xs with
   | nil => simp [pairs]
   | cons x xs ih =>
-    change mass ((ys.map fun y => (x, y)) ++ pairs xs ys) f = _
-    rw [mass_append, mass_map, ih, mass_cons]
+    change total ((ys.map fun y => (x, y)) ++ pairs xs ys) f = _
+    rw [total_append, total_map, ih, total_cons]
 
 private theorem condition_first (xs : List X) (ys : List Y) (f : X × Y → Nat) {h : Nat}
-    (bound : ∀ x ∈ xs, h * mass ys (fun y => f (x, y)) ≤ ys.length) :
-    h * mass (pairs xs ys) f ≤ (pairs xs ys).length := by
-  rw [mass_pairs, pairs_length, mass_swap xs ys (fun x y => f (x, y))]
-  exact mass_le_columns (fun y x => f (x, y)) bound
+    (bound : ∀ x ∈ xs, h * total ys (fun y => f (x, y)) ≤ ys.length) :
+    h * total (pairs xs ys) f ≤ (pairs xs ys).length := by
+  rw [total_pairs, pairs_length, total_swap xs ys (fun x y => f (x, y))]
+  exact total_le_columns (fun y x => f (x, y)) bound
 
 private theorem condition_second (xs : List X) (ys : List Y) (f : X × Y → Nat) {h : Nat}
-    (bound : ∀ y ∈ ys, h * mass xs (fun x => f (x, y)) ≤ xs.length) :
-    h * mass (pairs xs ys) f ≤ (pairs xs ys).length := by
-  rw [mass_pairs, pairs_length, Nat.mul_comm xs.length ys.length]
-  exact mass_le_columns (fun x y => f (x, y)) bound
+    (bound : ∀ y ∈ ys, h * total xs (fun x => f (x, y)) ≤ xs.length) :
+    h * total (pairs xs ys) f ≤ (pairs xs ys).length := by
+  rw [total_pairs, pairs_length, Nat.mul_comm xs.length ys.length]
+  exact total_le_columns (fun x y => f (x, y)) bound
 
 private def prepend (i : Nat) (p : List α × (Nat → List α)) (j : Nat) : List α :=
   if j = i then p.1 else p.2 j
@@ -105,12 +91,12 @@ private theorem mem_tuples {D : List (List α)} {ids : List Nat}
 
 private theorem one_coordinate (D : List (List α)) (ids : List Nat)
     (i : Nat) (hi : i ∈ ids) (f : List α → Nat) {h : Nat}
-    (bound : h * mass D f ≤ D.length) :
-    h * mass (tuples D ids) (fun d => f (d i)) ≤ (tuples D ids).length := by
+    (bound : h * total D f ≤ D.length) :
+    h * total (tuples D ids) (fun d => f (d i)) ≤ (tuples D ids).length := by
   induction ids with
   | nil => simp at hi
   | cons j js ih =>
-    rw [tuples, mass_map, List.length_map]
+    rw [tuples, total_map, List.length_map]
     by_cases same : i = j
     · apply condition_second
       intro d _
@@ -124,12 +110,12 @@ bound on the other. This is a direct identity for finite lists. -/
 private theorem two_coordinates (D : List (List α)) (ids : List Nat)
     (i j : Nat) (hi : i ∈ ids) (hj : j ∈ ids) (ne : i ≠ j)
     (f : List α → List α → Nat) {h : Nat}
-    (bound : ∀ x, h * mass D (f x) ≤ D.length) :
-    h * mass (tuples D ids) (fun d => f (d i) (d j)) ≤ (tuples D ids).length := by
+    (bound : ∀ x, h * total D (f x) ≤ D.length) :
+    h * total (tuples D ids) (fun d => f (d i) (d j)) ≤ (tuples D ids).length := by
   induction ids with
   | nil => simp at hi
   | cons k ks ih =>
-    rw [tuples, mass_map, List.length_map]
+    rw [tuples, total_map, List.length_map]
     by_cases ik : i = k
     · have jk : j ≠ k := fun he => ne (ik.trans he.symm)
       have hj' := (List.mem_cons.mp hj).resolve_left jk
@@ -169,39 +155,32 @@ private theorem shift_inj_seed {h s t i : Nat} (hs : s < h) (ht : t < h)
   unfold shift at he
   split at he <;> split at he <;> omega
 
-private theorem mass_unique {xs : List X} (p : X → Prop) (nd : xs.Nodup)
+private theorem total_unique {xs : List X} (p : X → Prop) (nd : xs.Nodup)
     (unique : ∀ x ∈ xs, ∀ y ∈ xs, p x → p y → x = y) :
-    mass xs (fun x => bit (p x)) ≤ 1 := by
-  induction xs with
-  | nil => simp
-  | cons x xs ih =>
-    obtain ⟨hne, ht⟩ := List.nodup_cons.mp nd
-    by_cases hx : p x
-    · have empty : ∀ y ∈ xs, bit (p y) ≤ 0 := by
-        intro y hy
-        have nothit : ¬ p y := by
-          intro h
-          have eq := unique x (by simp) y (List.mem_cons_of_mem _ hy) hx h
-          exact hne (eq.symm ▸ hy)
-        simp [bit, nothit]
-      have hz := mass_le (g := fun _ => 0) empty
-      rw [mass_const, Nat.mul_zero] at hz
-      rw [mass_cons]
-      have he : bit (p x) = 1 := by simp [bit, hx]
-      omega
-    · have h := ih ht (fun y hy z hz =>
-        unique y (List.mem_cons_of_mem _ hy) z (List.mem_cons_of_mem _ hz))
-      rw [mass_cons]
-      have he : bit (p x) = 0 := by simp [bit, hx]
-      omega
+    total xs (fun x => bit (p x)) ≤ 1 := by
+  unfold bit
+  rw [total_indicator]
+  let hits := xs.filter fun x => decide (p x)
+  have same : ∀ x ∈ hits, ∀ y ∈ hits, x = y := by
+    intro x hx y hy
+    obtain ⟨memX, px⟩ := List.mem_filter.mp hx
+    obtain ⟨memY, py⟩ := List.mem_filter.mp hy
+    exact unique x memX y memY (of_decide_eq_true px) (of_decide_eq_true py)
+  have distinct : hits.Nodup := nd.filter _
+  change hits.length ≤ 1
+  match hits with
+  | [] | [_] => simp
+  | x :: y :: rest =>
+    have eq := same x (by simp) y (by simp)
+    exact ((List.nodup_cons.mp distinct).1 (by simp [eq])).elim
 
 private theorem reserve_bound (R : Nat → List α) (h : Nat)
     (sep : ∀ i < h, ∀ j < h, i ≠ j → ∀ x ∈ R i, x ∉ R j)
     (i : Nat) (hi : i < h) (x : α) :
-    h * mass (List.range h) (fun s => bit (x ∈ R (shift h s i))) ≤
+    h * total (List.range h) (fun s => bit (x ∈ R (shift h s i))) ≤
       (List.range h).length := by
-  have bound : mass (List.range h) (fun s => bit (x ∈ R (shift h s i))) ≤ 1 := by
-    apply mass_unique _ List.nodup_range
+  have bound : total (List.range h) (fun s => bit (x ∈ R (shift h s i))) ≤ 1 := by
+    apply total_unique _ List.nodup_range
     intro s hs t ht hxs hxt
     have hs' := List.mem_range.mp hs
     have ht' := List.mem_range.mp ht
@@ -227,7 +206,7 @@ private theorem good_draw {hit : ρ → α → Prop} {rows : List ρ}
     {D : List (List α)} {R : Nat → List α} {m t h : Nat}
     (defaultLabel : α) (drawsExist : 0 < D.length)
     (small : ∀ d ∈ D, Covers hit rows d)
-    (marginal : ∀ x, h * mass D (fun d => bit (x ∈ d)) ≤ D.length)
+    (marginal : ∀ x, h * total D (fun d => bit (x ∈ d)) ≤ D.length)
     (sep : ∀ i < h, ∀ j < h, i ≠ j → ∀ x ∈ R i, x ∉ R j)
     (positive : 0 < h) (slots : 2*m ≤ h)
     (slack : (2*m) * (rows.length * ((2*m) * 2)) < h * (m*t)) :
@@ -262,28 +241,35 @@ private theorem good_draw {hit : ρ → α → Prop} {rows : List ρ}
     intro o ho i hi r hr
     exact Classical.choose_spec (canPick (d o i) r) (existsDraw o ho i hi) hr
   have share : ∀ i ∈ ids, ∀ r ∈ rows, ∀ j ∈ ids,
-      h * mass samples (fun o => bit (j ≠ i ∧ witness o i r ∈ d o j)) ≤ samples.length := by
+      h * total samples (fun o => bit (j ≠ i ∧ witness o i r ∈ d o j)) ≤ samples.length := by
     intro i hi r _ j hj
     apply condition_second
     intro s _
     by_cases he : j = i
     · subst j
-      simp [bit, mass_const]
+      simp [bit, total_const]
     · have hc := two_coordinates D ids i j hi hj (Ne.symm he)
         (fun x y => bit (pick x r ∈ y)) (fun x => marginal (pick x r))
       simpa [witness, d, he] using hc
   have reserved : ∀ i ∈ ids, ∀ r ∈ rows, ∀ j ∈ ids,
-      h * mass samples (fun o => bit (witness o i r ∈ reserve o j)) ≤ samples.length := by
+      h * total samples (fun o => bit (witness o i r ∈ reserve o j)) ≤ samples.length := by
     intro i _ r _ j hj
     apply condition_first
     intro config _
     exact reserve_bound R h sep j (Nat.lt_of_lt_of_le (List.mem_range.mp hj) slots)
       (pick (config i) r)
   obtain ⟨o, ho, hloss⟩ :=
-    exists_small_loss hit rows ids samples d reserve witness h m t
-      nonempty count validWitness share reserved slack
+    exists_small_loss nonempty count validWitness share reserved slack
   have seed : o.2 < h := List.mem_range.mp (mem_pairs ho).2
   exact ⟨d o, o.2, seed, existsDraw o ho, hloss⟩
+
+/-- A draw is a cover of the active rows using at most t distinct pool labels. -/
+structure SmallCover (hit : ρ → α → Prop) (rows : List ρ) (pool : List α)
+    (t : Nat) (d : List α) : Prop where
+  distinct : d.Nodup
+  inside : Inside pool d
+  size : d.length ≤ t
+  covers : Covers hit rows d
 
 /--
 The small-cover implication with explicit finite probabilities.
@@ -298,14 +284,14 @@ The conclusion is an ordered list of disjoint sets of the requested sizes
 whose full OR words agree with that of the pool. No independence hypothesis
 is needed. A product of draw lists and a uniform shift are constructed here.
 -/
-theorem prescribed_collision (hit : ρ → α → Prop) (rows : List ρ) (pool : List α)
-    (D : List (List α)) (R : Nat → List α) (m t w h : Nat) (sizes : List Nat)
+theorem prescribed_collision {hit : ρ → α → Prop} {rows : List ρ} {pool : List α}
+    {D : List (List α)} {R : Nat → List α} {m t w h : Nat} {sizes : List Nat}
     (hm : 0 < m) (ht : 0 < t) (htw : t ≤ w) (hw : rows.length ≤ w)
     (scale : 32 * sizes.sum * w ≤ h * (t * t))
     (poolDistinct : pool.Nodup) (complete : ∀ r, Hit hit r pool → r ∈ rows)
     (drawsExist : 0 < D.length)
-    (small : ∀ d ∈ D, d.Nodup ∧ Inside pool d ∧ d.length ≤ t ∧ Covers hit rows d)
-    (marginal : ∀ x, h * mass D (fun d => bit (x ∈ d)) ≤ D.length)
+    (small : ∀ d ∈ D, SmallCover hit rows pool t d)
+    (marginal : ∀ x, h * total D (fun d => bit (x ∈ d)) ≤ D.length)
     (reserves : ∀ i < h, Inside pool (R i) ∧ Covers hit rows (R i))
     (sep : ∀ i < h, ∀ j < h, i ≠ j → ∀ x ∈ R i, x ∉ R j)
     (arity : sizes.length = m) (large : ∀ u ∈ sizes, 2*t ≤ u)
@@ -334,12 +320,12 @@ theorem prescribed_collision (hit : ρ → α → Prop) (rows : List ρ) (pool :
   have count : ids.length = 2*m := List.length_range
   obtain ⟨draw, s, seed, existsDraw, hloss⟩ :=
     good_draw (pool.head poolNonempty) drawsExist
-      (fun d hd => (small d hd).2.2.2) marginal sep positive slots slack
+      (fun d hd => (small d hd).covers) marginal sep positive slots slack
   let reserve := fun i => R (shift h s i)
   have validDraw : ∀ i ∈ ids, (draw i).Nodup ∧ Inside pool (draw i) ∧ (draw i).length ≤ t := by
     intro i hi
-    have hs := small _ (existsDraw i hi)
-    exact ⟨hs.1, hs.2.1, hs.2.2.1⟩
+    have cover := small _ (existsDraw i hi)
+    exact ⟨cover.distinct, cover.inside, cover.size⟩
   have validSlot : ∀ i ∈ ids, i < h :=
     fun _ hi => Nat.lt_of_lt_of_le (List.mem_range.mp hi) slots
   have validReserve : ∀ i ∈ ids, Inside pool (reserve i) ∧ Covers hit rows (reserve i) :=
@@ -349,8 +335,8 @@ theorem prescribed_collision (hit : ρ → α → Prop) (rows : List ρ) (pool :
     exact sep _ (shift_lt seed (validSlot i hi)) _ (shift_lt seed (validSlot j hj))
       (fun he => hne (shift_inj_slot (validSlot i hi) (validSlot j hj) he))
   obtain ⟨blocks, lengths, nd, inside, all⟩ :=
-    repair_and_pad hit rows pool ids draw reserve m t sizes poolDistinct
-      List.nodup_range count validDraw validReserve disjoint hloss arity large budget
+    repair_and_pad poolDistinct List.nodup_range count validDraw validReserve disjoint
+      hloss arity large budget
   exact ⟨blocks, lengths, nd, inside, word_of_covers complete inside all⟩
 
 end

@@ -162,8 +162,8 @@ theorem pad (hit : ρ → α → Prop) (rows : List ρ) (pool : List α)
 /-- Main outcome, combining repair and padding. The row list represents
 exactly the rows active in the pool. Hence hitting every listed row gives
 the whole common union. Every resulting block uses labels from the pool. -/
-theorem repair_and_pad (hit : ρ → α → Prop) (rows : List ρ) (pool : List α)
-    (ids : List ι) (draw reserve : ι → List α) (m t : Nat) (sizes : List Nat)
+theorem repair_and_pad {hit : ρ → α → Prop} {rows : List ρ} {pool : List α}
+    {ids : List ι} {draw reserve : ι → List α} {m t : Nat} {sizes : List Nat}
     (poolDistinct : pool.Nodup) (distinct : ids.Nodup) (count : ids.length = 2 * m)
     (draws : ∀ i ∈ ids, (draw i).Nodup ∧ Inside pool (draw i) ∧ (draw i).length ≤ t)
     (reserves : ∀ i ∈ ids, Inside pool (reserve i) ∧ Covers hit rows (reserve i))
@@ -175,7 +175,7 @@ theorem repair_and_pad (hit : ρ → α → Prop) (rows : List ρ) (pool : List 
       padded.flatten.Nodup ∧ Inside pool padded.flatten ∧
       ∀ b ∈ padded, Covers hit rows b := by
   obtain ⟨blocks, hlen, hnd, hvalid⟩ :=
-    repair hit rows pool ids draw reserve m t distinct count draws reserves sep bound
+    repair distinct count draws reserves sep bound
   obtain ⟨padded, _, hp⟩ :=
     pad hit rows pool blocks sizes (2*t) poolDistinct hnd hvalid
       (arity.trans hlen.symm) large budget

@@ -86,7 +86,7 @@ theorem mean_excess (ht : 0 < t) (size : 0 < V.length) (r : R) :
   by_cases light : w < M
   · have lo : total (choose V t) (fun ys => 2^w * excess H M t V r ys) ≤
         total (choose V t) (count (H r)) := by
-      apply total_le
+      apply total_mono
       intro y _
       change 2^w * (if w < M then depth (count (H r) y) - w else 0) ≤ _
       rw [if_pos light]
@@ -117,18 +117,18 @@ theorem few_costly (ht : 0 < t) (size : 0 < V.length) (qpos : 0 < rows.length) :
   let bad := costly H rows M t V
   have high : total D (fun y => (8*rows.length)*(if bad y then 1 else 0)) ≤
       total D (extra H rows M t V) := by
-    apply total_le
+    apply total_mono
     intro y _
     split
     · rename_i h
       rw [Nat.mul_one]
       exact Nat.le_of_lt (of_decide_eq_true h)
     · simp
-  rw [total_mul, indicator] at high
+  rw [total_mul, total_test] at high
   have fit : total D (extra H rows M t V) ≤ rows.length*(bin V.length t*2) := by
     unfold extra
-    rw [total_exchange, ← total_const rows]
-    exact total_le fun r _ => mean_excess _ _ _ _ ht size r
+    rw [total_swap, ← total_const rows]
+    exact total_mono fun r _ => mean_excess _ _ _ _ ht size r
   apply Nat.le_of_mul_le_mul_left _ (show 0 < 2*rows.length by omega)
   calc
     _ = 8*rows.length*(D.filter bad).length := by

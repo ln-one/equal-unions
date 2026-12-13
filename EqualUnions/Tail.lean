@@ -1,4 +1,5 @@
 import EqualUnions.Upper
+import EqualUnions.Sums
 
 /-!
 # A tail bound for every retained subfamily at once
@@ -20,7 +21,7 @@ open EqualUnions.Upper EqualUnions.Counting
 open scoped Classical
 noncomputable section
 
-variable {X Y : Type}
+variable {X : Type}
 
 /-- Set of labels in a list, without their order. -/
 def carrier (xs : List X) : X → Prop := fun x => x ∈ xs
@@ -132,61 +133,10 @@ theorem good_subset {heavy : (X → Prop) → Prop} {b : Nat} {xs ys : List X}
 
 /-! ## Exact counting over the possible first exposed labels -/
 
-private def sumOn (xs : List X) (f : X → Nat) := (xs.map f).sum
-
-@[simp] private theorem sum_nil (f : X → Nat) : sumOn [] f = 0 := rfl
-@[simp] private theorem sum_cons (f : X → Nat) (x : X) (xs : List X) :
-    sumOn (x :: xs) f = f x + sumOn xs f := rfl
-
-private theorem sum_const (xs : List X) (c : Nat) :
-    sumOn xs (fun _ => c) = xs.length * c := by
-  induction xs with
-  | nil => simp
-  | cons x xs ih => rw [sum_cons, ih, List.length_cons, Nat.succ_mul, Nat.add_comm]
-
-private theorem sum_append (xs ys : List X) (f : X → Nat) :
-    sumOn (xs ++ ys) f = sumOn xs f + sumOn ys f := by
-  simp [sumOn]
-
-private theorem sum_map (xs : List X) (f : Y → Nat) (g : X → Y) :
-    sumOn (xs.map g) f = sumOn xs (fun x => f (g x)) := by
-  simp [sumOn, Function.comp_def]
-
-private theorem sum_add (xs : List X) (f g : X → Nat) :
-    sumOn xs (fun x => f x + g x) = sumOn xs f + sumOn xs g := by
-  induction xs with
-  | nil => simp
-  | cons x xs ih => rw [sum_cons, ih, sum_cons, sum_cons]; omega
-
-private theorem sum_scale (xs : List X) (k : Nat) (f : X → Nat) :
-    sumOn xs (fun x => k * f x) = k * sumOn xs f := by
-  induction xs with
-  | nil => simp
-  | cons x xs ih => rw [sum_cons, ih, sum_cons, Nat.mul_add]
-
-private theorem sum_le {xs : List X} {f g : X → Nat} (h : ∀ x ∈ xs, f x ≤ g x) :
-    sumOn xs f ≤ sumOn xs g := by
-  induction xs with
-  | nil => simp
-  | cons x xs ih =>
-    rw [sum_cons, sum_cons]
-    exact Nat.add_le_add (h x (by simp)) (ih fun y hy => h y (by simp [hy]))
-
-private theorem sum_eq {xs : List X} {f g : X → Nat} (h : ∀ x ∈ xs, f x = g x) :
-    sumOn xs f = sumOn xs g :=
-  Nat.le_antisymm (sum_le fun x hx => Nat.le_of_eq (h x hx))
-    (sum_le fun x hx => Nat.le_of_eq (h x hx).symm)
-
-private theorem sum_indicator (xs : List X) (test : X → Bool) :
-    sumOn xs (fun x => if test x then 1 else 0) = (xs.filter test).length := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih => cases h : test x <;> simp [h, ih, Nat.add_comm]
-
 private abbrev Score (X : Type) := (X → Prop) → Nat
 
 private def mass (xs : List X) (d : Nat) (f : Score X) :=
-  sumOn (choose xs d) (fun ys => f (carrier ys))
+  total (choose xs d) (fun ys => f (carrier ys))
 
 private def withLabel (f : Score X) (x : X) : Score X :=
   fun A => f (insertLabel A x)
@@ -202,7 +152,7 @@ private theorem mass_zero (xs : List X) (f : Score X) : mass xs 0 f = f (carrier
 private theorem mass_cons (x : X) (xs : List X) (k : Nat) (f : Score X) :
     mass (x :: xs) (k + 1) f = mass xs k (withLabel f x) + mass xs (k + 1) f := by
   unfold mass
-  rw [choose, sum_append, sum_map]
+  rw [choose, total_append, total_map]
   simp only [carrier_cons, withLabel]
 
 private theorem label_swap (A : X → Prop) (x y : X) :
@@ -218,39 +168,37 @@ private theorem swap (f : Score X) (x y : X) :
 /-- Summing over the first exposed label counts each sample of size k+1
 exactly k+1 times. This is the sampling-without-replacement recurrence. -/
 private theorem first_label (xs : List X) (nd : xs.Nodup) (k : Nat) (f : Score X) :
-    sumOn xs (fun x => mass (xs.erase x) k (withLabel f x)) =
+    total xs (fun x => mass (xs.erase x) k (withLabel f x)) =
       (k + 1) * mass xs (k + 1) f := by
   induction xs generalizing k f with
   | nil => simp [mass, choose]
   | cons x xs ih =>
     obtain ⟨fresh, tail⟩ := List.nodup_cons.mp nd
-    rw [sum_cons, List.erase_cons_head, mass_cons]
+    rw [total_cons, List.erase_cons_head, mass_cons]
     cases k with
     | zero =>
       have equal :
-          sumOn xs (fun y => mass ((x :: xs).erase y) 0 (withLabel f y)) =
-          sumOn xs (fun y => mass (xs.erase y) 0 (withLabel f y)) := by
+          total xs (fun y => mass ((x :: xs).erase y) 0 (withLabel f y)) =
+          total xs (fun y => mass (xs.erase y) 0 (withLabel f y)) := by
         simp only [mass_zero]
       rw [equal, ih tail 0 f]
       simp
     | succ k =>
       have equal :
-          sumOn xs (fun y => mass ((x :: xs).erase y) (k + 1) (withLabel f y)) =
-          sumOn xs (fun y => mass (xs.erase y) k (withLabel (withLabel f x) y) +
+          total xs (fun y => mass ((x :: xs).erase y) (k + 1) (withLabel f y)) =
+          total xs (fun y => mass (xs.erase y) k (withLabel (withLabel f x) y) +
                             mass (xs.erase y) (k + 1) (withLabel f y)) := by
-        apply sum_eq
+        apply total_eq
         intro y hy
         have ne : x ≠ y := fun eq => fresh (eq.symm ▸ hy)
         rw [List.erase_cons_tail (by simpa using ne), mass_cons, swap f y x]
-      rw [equal, sum_add, ih tail k (withLabel f x), ih tail (k + 1) f,
+      rw [equal, total_add, ih tail k (withLabel f x), ih tail (k + 1) f,
           Nat.mul_add, Nat.succ_mul (k + 1) (mass xs (k + 1) (withLabel f x))]
       omega
 
 private theorem sum_if (xs : List X) (p : X → Bool) (c : Nat) :
-    sumOn xs (fun x => if p x then c else 0) = c * (xs.filter p).length := by
-  induction xs with
-  | nil => simp
-  | cons x xs ih => cases h : p x <;> simp [h, ih, Nat.mul_succ, Nat.add_comm]
+    total xs (fun x => if p x then c else 0) = c * (xs.filter p).length := by
+  rw [← total_filter xs p (fun _ => c), total_const, Nat.mul_comm]
 
 /-- Accounting for the already exposed set A. -/
 private def markedMass (heavy : (X → Prop) → Prop) (A : X → Prop) : Score X :=
@@ -285,7 +233,7 @@ private theorem light_zero (heavy : (X → Prop) → Prop)
       rw [next_mass]
       exact ih _ (fun h => light (mono _ x h))
   unfold mass
-  simp only [zero, sum_const, Nat.mul_zero]
+  simp only [zero, total_const, Nat.mul_zero]
 
 /-- In a heavy node, a cheap child may retain the whole budget, incurring
 a factor of 128. Every other child drops the budget by at least one.
@@ -337,8 +285,8 @@ private theorem tree_bound (V : List X) (t : Nat)
           apply Nat.le_trans (Nat.mul_le_mul_left 128 inductiveBound)
           rw [← Nat.mul_assoc, ← Nat.mul_assoc]
           exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ lower)
-      have bound := sum_le child
-      rw [sum_scale, first_label P (sub.nodup nd), sum_add, sum_const, sum_if] at bound
+      have bound := total_mono child
+      rw [total_mul, first_label P (sub.nodup nd), total_add, total_const, sum_if] at bound
       have coefficient :
           P.length * D + 128 * D * (P.filter (cheap A)).length ≤ 2 * P.length * D := by
         rw [Nat.mul_right_comm 128 D, ← Nat.add_mul]
@@ -382,10 +330,10 @@ private theorem choose_full (xs : List X) : choose xs xs.length = [xs] := by
 private theorem mass_full (xs : List X) (k : Nat) (size : xs.length = k) (f : Score X) :
     mass xs k f = f (carrier xs) := by
   subst k
-  rw [mass, choose_full, sum_cons, sum_nil, Nat.add_zero]
+  rw [mass, choose_full, total_cons, total_nil, Nat.add_zero]
 
 private def extended (xs : List X) (k b : Nat) (f : Score X) : Nat :=
-  sumOn (choose xs k) (fun ys => mass ys b f)
+  total (choose xs k) (fun ys => mass ys b f)
 
 /-- Count every occurrence of a b-subset among the samples of size b+a.
 Its multiplicity depends only on the ambient size and the two sizes. -/
@@ -404,12 +352,12 @@ private theorem extension_count (xs : List X) (b a : Nat) (f : Score X) :
   | cons x xs ih =>
     cases b with
     | zero =>
-      simp only [extended, mass_zero, sum_const, choose_length, Nat.zero_add, Nat.sub_zero]
+      simp only [extended, mass_zero, total_const, choose_length, Nat.zero_add, Nat.sub_zero]
     | succ b =>
       cases a with
       | zero =>
         rw [Nat.add_zero, bin_zero, Nat.one_mul, extended, mass]
-        apply sum_eq
+        apply total_eq
         intro ys hy
         exact mass_full ys _ (mem_choose.mp hy).2 f
       | succ a =>
@@ -419,32 +367,32 @@ private theorem extension_count (xs : List X) (b a : Nat) (f : Score X) :
               extended xs (b + 1 + a) (b + 1) f +
               extended xs (b + 1 + (a + 1)) (b + 1) f := by
           unfold extended
-          rw [show b + 1 + (a + 1) = b + 1 + a + 1 by omega, choose, sum_append, sum_map]
+          rw [show b + 1 + (a + 1) = b + 1 + a + 1 by omega, choose, total_append, total_map]
           simp only [mass_cons]
-          rw [sum_add, show b + (a + 1) = b + 1 + a by omega]
+          rw [total_add, show b + (a + 1) = b + 1 + a by omega]
         rw [split, ih b (a+1) (withLabel f x), ih (b+1) a f, ih (b+1) (a+1) f,
             mass_cons, List.length_cons, Nat.succ_sub_succ_eq_sub, Nat.mul_add,
             Nat.add_assoc, ← Nat.add_mul]
         by_cases enough : b + 1 ≤ xs.length
         · rw [← pascal, show xs.length - (b + 1) + 1 = xs.length - b by omega]
         · have empty : mass xs (b+1) f = 0 := by
-            rw [mass, choose_large (by omega), sum_nil]
+            rw [mass, choose_large (by omega), total_nil]
           rw [empty, Nat.mul_zero, Nat.mul_zero]
 
 private theorem mass_one (xs : List X) (b : Nat) :
     mass xs b (fun _ => 1) = bin xs.length b := by
-  rw [mass, sum_const, choose_length, Nat.mul_one]
+  rw [mass, total_const, choose_length, Nat.mul_one]
 
 private theorem double_count (xs : List X) (b a : Nat) :
     bin (xs.length - b) a * bin xs.length b =
     bin (b + a) b * bin xs.length (b + a) := by
   rw [← mass_one xs b, ← extension_count, extended]
   calc
-    _ = sumOn (choose xs (b+a)) (fun _ => bin (b+a) b) := by
-          apply sum_eq
+    _ = total (choose xs (b+a)) (fun _ => bin (b+a) b) := by
+          apply total_eq
           intro ys hy
           rw [mass_one, (mem_choose.mp hy).2]
-    _ = _ := by rw [sum_const, choose_length, Nat.mul_comm]
+    _ = _ := by rw [total_const, choose_length, Nat.mul_comm]
 
 private theorem bin_le (n k : Nat) : bin n k ≤ 2 ^ n := by
   induction n generalizing k with
@@ -459,14 +407,14 @@ private theorem bin_le (n k : Nat) : bin n k ≤ 2 ^ n := by
 private theorem mass_initial (xs : List X) (b : Nat) (heavy : (X → Prop) → Prop) :
     mass xs b (markedMass heavy (fun _ => False)) =
     ((choose xs b).filter (fun ys => decide (heavy (carrier ys)))).length := by
-  rw [mass, ← sum_indicator]
+  rw [mass, ← total_test]
   simp [markedMass]
 
 private theorem count_bad (xs : List X) (b a : Nat) (heavy : (X → Prop) → Prop) :
     ((choose xs (b+a)).filter (bad heavy b)).length ≤
     bin (xs.length - b) a * mass xs b (markedMass heavy (fun _ => False)) := by
-  rw [← extension_count, extended, ← sum_indicator]
-  apply sum_le
+  rw [← extension_count, extended, ← total_test]
+  apply total_mono
   intro ys _
   split
   next h =>

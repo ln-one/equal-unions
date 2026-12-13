@@ -1,4 +1,5 @@
 import EqualUnions.Discard
+import EqualUnions.Sums
 
 /-!
 # Sparse construction by averaging over finite hash families
@@ -15,49 +16,6 @@ open Classical
 noncomputable section
 
 variable {X Y : Type}
-
-/-! ## Finite sums -/
-
-def total (xs : List X) (f : X → Nat) : Nat := (xs.map f).sum
-
-theorem total_cons (x : X) (xs : List X) (f : X → Nat) :
-    total (x :: xs) f = f x + total xs f := by simp [total]
-
-theorem total_const (xs : List X) (c : Nat) :
-    total xs (fun _ => c) = xs.length * c := by
-  induction xs with
-  | nil => simp [total]
-  | cons x xs ih =>
-    rw [total_cons, ih, List.length_cons, Nat.succ_mul, Nat.add_comm]
-
-theorem total_add (xs : List X) (f g : X → Nat) :
-    total xs (fun x => f x + g x) = total xs f + total xs g := by
-  induction xs with
-  | nil => simp [total]
-  | cons x xs ih => rw [total_cons, total_cons, total_cons, ih]; omega
-
-theorem total_mul (xs : List X) (f : X → Nat) (c : Nat) :
-    total xs (fun x => c * f x) = c * total xs f := by
-  induction xs with
-  | nil => simp [total]
-  | cons x xs ih => rw [total_cons, total_cons, ih, Nat.mul_add]
-
-theorem total_mono {xs : List X} {f g : X → Nat}
-    (h : ∀ x ∈ xs, f x ≤ g x) : total xs f ≤ total xs g := by
-  induction xs with
-  | nil => exact Nat.le_refl _
-  | cons x xs ih =>
-    rw [total_cons, total_cons]
-    exact Nat.add_le_add (h x (by simp)) (ih fun y hy => h y (by simp [hy]))
-
-theorem total_swap (xs : List X) (ys : List Y) (f : X → Y → Nat) :
-    total xs (fun x => total ys (f x)) = total ys (fun y => total xs (fun x => f x y)) := by
-  induction xs with
-  | nil =>
-    change 0 = total ys (fun _ => 0)
-    rw [total_const, Nat.mul_zero]
-  | cons x xs ih =>
-    simp only [total_cons, total_add, ih]
 
 theorem mean_witness (xs : List X) (f : X → Nat) (c : Nat)
     (nonempty : 0 < xs.length) (bound : total xs f ≤ xs.length * c) :
@@ -95,21 +53,13 @@ def trials (colors : List Y) (initial : X → Y) : List X → List (X → Y)
   | [] => [initial]
   | x :: xs => (trials colors initial xs).flatMap fun f => colors.map (put f x)
 
-private theorem sum_append (xs ys : List Nat) : (xs ++ ys).sum = xs.sum + ys.sum := by
-  induction xs with
-  | nil => simp
-  | cons x xs ih => simp [ih, Nat.add_assoc]
-
 theorem total_expand (fs : List (X → Y)) (x : X) (colors : List Y) (F : (X → Y) → Nat) :
     total (fs.flatMap (fun f => colors.map (put f x))) F =
       total fs (fun f => total colors (fun c => F (put f x c))) := by
   induction fs with
   | nil => simp [total]
   | cons f fs ih =>
-    rw [List.flatMap_cons, total_cons]
-    unfold total at ih ⊢
-    rw [List.map_append, sum_append, ih, List.map_map]
-    rfl
+    rw [List.flatMap_cons, total_cons, total_append, total_map, ih]
 
 theorem trials_length (colors : List Y) (initial : X → Y) (xs : List X) :
     (trials colors initial xs).length = colors.length ^ xs.length := by
@@ -172,15 +122,6 @@ theorem bad_put {A B : List X} {x : X} (out : x ∉ A) (fresh : x ∉ B)
     · simpa [put] using hit
     · rw [stable y mem]
       exact other y mem
-
-theorem total_indicator (xs : List X) (p : X → Prop) [DecidablePred p] :
-    total xs (fun x => if p x then 1 else 0) =
-      (xs.filter (fun x => decide (p x))).length := by
-  induction xs with
-  | nil => simp [total]
-  | cons x xs ih =>
-    rw [total_cons, ih]
-    by_cases hx : p x <;> simp [hx, Nat.add_comm]
 
 /-- With other values fixed, at most |A| colors can make the new label
 collide. This step does not require distinct colors on A. -/
@@ -252,10 +193,9 @@ theorem average (challenges : List (Pair X)) (fs : List (X → Y)) (mult : Nat)
     ∃ f : X → Y, mult * (pending challenges f).length ≤ challenges.length := by
   have est : total fs (fun f => mult * (pending challenges f).length) ≤
       fs.length * challenges.length := by
-    rw [total_mul, Nat.mul_comm fs.length, ← total_const]
+    rw [total_mul, Nat.mul_comm fs.length]
     simp only [pending_count]
-    rw [total_swap fs challenges (fun f p => loss p.1 p.2 f), ← total_mul]
-    exact total_mono bound
+    exact total_le_columns (fun f (p : Pair X) => loss p.1 p.2 f) bound
   obtain ⟨f, _, good⟩ := mean_witness fs _ _ nonempty est
   exact ⟨f, good⟩
 

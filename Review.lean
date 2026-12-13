@@ -41,6 +41,7 @@ for padding. A bound on total loss then supplies enough small covers.
 
 #check Static.staticBound
 #check fullDiscardBound
+#print Repair.SmallCover
 #check Repair.collision_at_stuck_node
 #check Repair.pool_budget
 #check Repair.prescribed_collision

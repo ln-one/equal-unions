@@ -20,15 +20,12 @@ variable {X R : Type}
 
 private theorem occurrence (labels : List X) (allX : ∀ x, x ∈ labels)
     (group : List (Replay.Target X)) (current : Replay.Target X → Replay.Target X) (x : X) :
-    mass (group.map (fun A => selected labels (current A))) (fun d => bit (x ∈ d)) =
+    total (group.map (fun A => selected labels (current A))) (fun d => bit (x ∈ d)) =
       (group.filter fun A => decide (current A x)).length := by
-  induction group with
-  | nil => simp [mass]
-  | cons A As ih =>
-    unfold mass at ih ⊢
-    by_cases hx : current A x <;>
-      simp only [List.map_cons, List.sum_cons, ih] <;>
-      simp [selected, allX x, bit, hx, Nat.add_comm]
+  rw [total_map, ← total_test]
+  apply total_eq
+  intro A _
+  by_cases hx : current A x <;> simp [selected, allX x, bit, hx]
 
 /-- Write a packing as disjoint lists of labels, one for each reserve. -/
 private theorem reserve_lists {H : Replay.Table R X} {P : Replay.Target X}
@@ -69,7 +66,7 @@ private theorem small_marginals (labels : List X) (allX : ∀ x, x ∈ labels)
     (inside : ∀ A ∈ group, sub (current A) P)
     (rare : ∀ x, P x → ¬ group.length ≤ h * (group.filter fun A => decide (current A x)).length) :
     let D := group.map fun A => selected labels (current A)
-    ∀ x, h * mass D (fun d => bit (x ∈ d)) ≤ D.length := by
+    ∀ x, h * total D (fun d => bit (x ∈ d)) ≤ D.length := by
   intro D
   intro x
   unfold D
@@ -147,13 +144,12 @@ theorem progress (H : Replay.Table R X) (labels : List X) (rows : List R)
   have complete : ∀ r, Hit hit r P' → r ∈ activeRows := by
     rintro r ⟨x, hx, hx'⟩
     exact (live r).mpr ⟨x, (member P x).mp hx, hx'⟩
-  have small : ∀ d ∈ D, d.Nodup ∧ Inside P' d ∧ t ≤ 2*d.length ∧
-      d.length ≤ t ∧ Covers hit activeRows d := by
+  have small : ∀ d ∈ D, t ≤ 2 * d.length ∧ SmallCover hit activeRows P' t d := by
     intro d hd
     obtain ⟨A, hA, same⟩ := List.mem_map.mp hd
     subst d
     obtain ⟨subP, word, lower, upper⟩ := consistent A hA
-    refine ⟨List.Sublist.nodup List.filter_sublist uniq, ?_, lower, upper, ?_⟩
+    refine ⟨lower, List.Sublist.nodup List.filter_sublist uniq, ?_, upper, ?_⟩
     · intro x hx
       exact (member P x).mpr (subP x ((member _ x).mp hx))
     · intro r hr
@@ -167,8 +163,7 @@ theorem progress (H : Replay.Table R X) (labels : List X) (rows : List R)
   have nd : P'.Nodup := List.Sublist.nodup List.filter_sublist uniq
   have pos : 0 < D.length := by simpa [D] using nonempty
   obtain ⟨blocks, lengths, distinct, _, words⟩ :=
-    collision_at_stuck_node hit activeRows P' D res m t w h sizes hm ht tw size scale
-      nd complete pos small marg valid sep arity big
+    collision_at_stuck_node hm ht tw size scale nd complete pos small marg valid sep arity big
   exact avoid ⟨blocks, lengths, distinct, fun r => Hit hit r P', words⟩
 
 end
