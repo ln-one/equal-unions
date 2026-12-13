@@ -1,0 +1,9 @@
+name = "equal-unions"
+version = "1.0.0"
+defaultTargets = ["EqualUnions"]
+
+[leanOptions]
+warningAsError = true
+
+[[lean_lib]]
+name = "EqualUnions"

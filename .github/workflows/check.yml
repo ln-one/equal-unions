@@ -1,0 +1,39 @@
+name: Check proofs
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  proofs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1.7.1
+        with:
+          auto-config: "false"
+          use-github-cache: "false"
+          use-mathlib-cache: "false"
+      - name: Check finite statements with the standard library
+        run: sh check.sh
+      - name: Check out mathlib v4.24.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: leanprover-community/mathlib4
+          ref: f897ebcf72cd16f89ab4577d0c826cd14afaafc7
+          path: mathlib
+          persist-credentials: false
+      - name: Fetch the imports of the rate argument
+        working-directory: mathlib
+        run: |
+          lake exe cache get Mathlib.Analysis.SpecialFunctions.Log.Deriv \
+            Mathlib.Tactic.Linarith Mathlib.Tactic.Positivity
+      - name: Check all statements and audit their axioms
+        run: sh check.sh mathlib
